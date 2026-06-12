@@ -812,6 +812,80 @@ const slideLabel = (slide: Slide) => {
   return slide.type;
 };
 
+// Fixed-size thumbnail of a single slide (240px wide, 1920/240 = 0.125 scale).
+function SlideThumb({ index, theme }: { index: number; theme: Theme }) {
+  return (
+    <div
+      className="deck-root pointer-events-none aspect-video w-[240px] overflow-hidden rounded-md"
+      data-theme={theme}
+      style={`--codex-bg: url("${codexBg}")`}
+    >
+      <div
+        className="deck-stage relative h-[1080px] w-[1920px] origin-top-left overflow-hidden bg-[var(--slide-bg)]"
+        style="transform: scale(0.125)"
+      >
+        <div className="contents slide-on">
+          <SlideView index={index} slide={slides[index]} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Dropdown that previews every slide and jumps to the picked one.
+function SlideJumpDropdown({ activeSlide, theme, onPick }: { activeSlide: number; theme: Theme; onPick: (index: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={rootRef}>
+      <button className={presenterBtn} onClick={() => setOpen((value) => !value)} type="button">
+        {activeSlide + 1}. {slideLabel(slides[activeSlide])} {open ? "▴" : "▾"}
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-2 max-h-[70vh] w-[560px] overflow-y-auto rounded-xl border border-white/15 bg-[#0e1220] p-3 shadow-2xl shadow-black/60">
+          <div className="grid grid-cols-2 gap-3">
+            {slides.map((slide, index) => (
+              <button
+                className={`flex cursor-pointer flex-col gap-1.5 rounded-lg border p-2 text-left transition-colors hover:bg-white/[0.08] ${
+                  index === activeSlide ? "border-sky-400/60 bg-white/[0.06]" : "border-white/10"
+                }`}
+                key={index}
+                onClick={() => {
+                  onPick(index);
+                  setOpen(false);
+                }}
+                type="button"
+              >
+                <SlideThumb index={index} theme={theme} />
+                <span className="truncate font-mono text-[12px] text-slate-300">
+                  {index + 1}. {slideLabel(slide)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // Presenter view: controls the audience slide, shows next slide + private notes.
 function PresenterView() {
   const { activeSlide, theme } = useDeck();
@@ -887,17 +961,7 @@ function PresenterView() {
           <span className="font-mono text-[13px] text-slate-200">
             Slide {activeSlide + 1} / {slides.length}
           </span>
-          <select
-            className="max-w-[260px] cursor-pointer rounded-lg border border-white/15 bg-white/[0.07] px-3 py-2 font-mono text-[13px] text-slate-100 outline-none transition-colors hover:bg-white/[0.14] focus:border-white/25"
-            onChange={(event) => setSlide(Number((event.currentTarget as HTMLSelectElement).value))}
-            value={activeSlide}
-          >
-            {slides.map((slide, index) => (
-              <option className="bg-[#0a0d16]" key={index} value={index}>
-                {index + 1}. {slideLabel(slide)}
-              </option>
-            ))}
-          </select>
+          <SlideJumpDropdown activeSlide={activeSlide} onPick={(index) => setSlide(index)} theme={theme} />
         </div>
         <div className="flex items-center gap-2">
           <button className={presenterBtn} disabled={activeSlide === 0} onClick={() => setSlide(activeSlide - 1)} type="button">
