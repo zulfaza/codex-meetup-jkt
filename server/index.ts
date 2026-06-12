@@ -11,12 +11,18 @@ export default capsule({
     notes: table({
       slideIndex: string(),
       text: string()
+    }),
+    pointer: table({
+      x: string().default("0"),
+      y: string().default("0"),
+      on: string().default("false")
     })
   },
 
   queries: {
     deck: query((ctx) => ctx.db.deck.all()),
-    notes: query((ctx) => ctx.db.notes.all())
+    notes: query((ctx) => ctx.db.notes.all()),
+    pointer: query((ctx) => ctx.db.pointer.all())
   },
 
   mutations: {
@@ -36,6 +42,12 @@ export default capsule({
       const row = ctx.db.notes.where("slideIndex", key).all()[0];
       if (row) ctx.db.notes.update(row.id, { text: noteText });
       else ctx.db.notes.insert({ slideIndex: key, text: noteText });
+    }),
+    setPointer: mutation((ctx, x: number, y: number, on: boolean) => {
+      const next = { x: String(x), y: String(y), on: on ? "true" : "false" };
+      const row = ctx.db.pointer.all()[0];
+      if (row) ctx.db.pointer.update(row.id, next);
+      else ctx.db.pointer.insert(next);
     })
   },
 
