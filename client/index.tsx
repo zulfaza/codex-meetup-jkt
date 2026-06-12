@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { Route, Router, Routes, useMutation, useQuery } from "lakebed/client";
 import {
   codexBg,
   codexRemote,
@@ -15,19 +16,38 @@ import {
   setupOpenai,
   setupOpencode,
   setupT3,
-  setupTailscale
+  setupTailscale,
 } from "./assets";
 
 const EVENT_LABEL = "Codex Meetup JKT - Jun 2026";
 
 type Slide =
-  | { type: "title"; kicker: string; title: string; lead: string; image: string; qr: string }
-  | { type: "bio"; kicker: string; name: string; roles: string[]; image: string }
+  | {
+      type: "title";
+      kicker: string;
+      title: string;
+      lead: string;
+      image: string;
+      qr: string;
+    }
+  | {
+      type: "bio";
+      kicker: string;
+      name: string;
+      roles: string[];
+      image: string;
+    }
   | { type: "problem"; images: string[] }
   | { type: "diagram"; title: string }
   | { type: "simple_heading"; title: string }
   | { type: "setup"; title: string; subtitle?: string }
-  | { type: "connect"; kicker: string; title: string; qr: string; link: string };
+  | {
+      type: "connect";
+      kicker: string;
+      title: string;
+      qr: string;
+      link: string;
+    };
 
 const slides: Slide[] = [
   {
@@ -36,39 +56,39 @@ const slides: Slide[] = [
     title: "Use Codex on Remote Development",
     lead: "Run the agent where the work lives, then connect from the device you use.",
     image: codexRemote,
-    qr: codexRemoteQr
+    qr: codexRemoteQr,
   },
   {
     type: "bio",
     kicker: "About me",
     name: "Zul Faza Makarima",
     roles: ["Software Engineer in Icelandic startup"],
-    image: profileCard
+    image: profileCard,
   },
   {
     type: "problem",
-    images: [problemMules, problemBag, problemKrl]
+    images: [problemMules, problemBag, problemKrl],
   },
   {
     type: "diagram",
-    title: "Remote development in codex"
+    title: "Remote development in codex",
   },
   {
     type: "simple_heading",
-    title: "Trivia"
+    title: "Trivia",
   },
   {
     type: "setup",
     title: "Setup remote dev",
-    subtitle: "*but with other models and harness"
+    subtitle: "*but with other models and harness",
   },
   {
     type: "connect",
     kicker: "Next",
     title: "Let's connect",
     qr: connectQr,
-    link: "https://makarima.dev/links"
-  }
+    link: "https://makarima.dev/links",
+  },
 ];
 
 // Raw CSS for the parts Tailwind can't express: fonts, theme variables on
@@ -283,7 +303,10 @@ const deckCss = `
 function Kicker({ text }: { text: string }) {
   return (
     <div className="reveal inline-flex items-center gap-4 font-[family-name:var(--font-mono)] text-[22px] uppercase text-[var(--muted)] [text-shadow:0_2px_22px_rgba(18,35,150,0.52)]">
-      <span aria-hidden="true" className="h-[2px] w-[54px] bg-[var(--glow)] shadow-[0_0_22px_rgba(211,220,242,0.8)]" />
+      <span
+        aria-hidden="true"
+        className="h-[2px] w-[54px] bg-[var(--glow)] shadow-[0_0_22px_rgba(211,220,242,0.8)]"
+      />
       {text}
     </div>
   );
@@ -294,20 +317,40 @@ function MetaRow({ index }: { index: number }) {
   return (
     <div className="absolute bottom-[56px] left-[88px] right-[88px] flex items-center justify-between font-[family-name:var(--font-mono)] text-[18px] text-[var(--muted)]">
       <span>{EVENT_LABEL}</span>
-      <span className="text-[var(--ink)]">{pad(index + 1)} / {pad(slides.length)}</span>
+      <span className="text-[var(--ink)]">
+        {pad(index + 1)} / {pad(slides.length)}
+      </span>
     </div>
   );
 }
 
-function DisplayHeading({ text, className = "" }: { text: string; className?: string }) {
+function DisplayHeading({
+  text,
+  className = "",
+}: {
+  text: string;
+  className?: string;
+}) {
   return (
-    <h1 className={`reveal m-0 font-[family-name:var(--font-display)] font-extrabold ${className}`}>
+    <h1
+      className={`reveal m-0 font-[family-name:var(--font-display)] font-extrabold ${className}`}
+    >
       {text}
     </h1>
   );
 }
 
-function IconTile({ src, alt, dark, className }: { src: string; alt: string; dark?: boolean; className: string }) {
+function IconTile({
+  src,
+  alt,
+  dark,
+  className,
+}: {
+  src: string;
+  alt: string;
+  dark?: boolean;
+  className: string;
+}) {
   return (
     <div
       className={`absolute grid place-items-center overflow-hidden rounded-[22px] border border-[rgba(247,249,255,0.24)] p-4 shadow-[0_18px_54px_rgba(21,35,130,0.26)] ${dark ? "bg-[#050505]" : "bg-[rgba(247,249,255,0.92)]"} ${className}`}
@@ -327,7 +370,9 @@ function BoxLabel({ text }: { text: string }) {
 
 function SetupArrow({ className }: { className: string }) {
   return (
-    <div className={`absolute h-[3px] origin-left bg-[var(--glow)] [box-shadow:var(--arrow-shadow)] ${className}`}>
+    <div
+      className={`absolute h-[3px] origin-left bg-[var(--glow)] [box-shadow:var(--arrow-shadow)] ${className}`}
+    >
       <span
         aria-hidden="true"
         className="absolute -right-[2px] top-1/2 block h-[30px] w-[30px] -translate-y-1/2 rotate-45 border-r-[3px] border-t-[3px] border-[var(--glow)]"
@@ -336,12 +381,21 @@ function SetupArrow({ className }: { className: string }) {
   );
 }
 
-function TitleSlide({ slide, index }: { slide: Extract<Slide, { type: "title" }>; index: number }) {
+function TitleSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "title" }>;
+  index: number;
+}) {
   return (
     <section className="slide grid grid-cols-[1fr_720px] items-center gap-[52px] px-[88px] py-[76px]">
       <div>
         <Kicker text={slide.kicker} />
-        <DisplayHeading className="mt-[34px] max-w-[1280px] text-[118px] leading-[0.94]" text={slide.title} />
+        <DisplayHeading
+          className="mt-[34px] max-w-[1280px] text-[118px] leading-[0.94]"
+          text={slide.title}
+        />
         <p className="reveal mt-[34px] w-[640px] text-[36px] leading-[1.35] text-[var(--soft)] [text-shadow:var(--text-shadow)]">
           {slide.lead}
         </p>
@@ -363,15 +417,27 @@ function TitleSlide({ slide, index }: { slide: Extract<Slide, { type: "title" }>
   );
 }
 
-function BioSlide({ slide, index }: { slide: Extract<Slide, { type: "bio" }>; index: number }) {
+function BioSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "bio" }>;
+  index: number;
+}) {
   return (
     <section className="slide grid grid-cols-[minmax(0,760px)_minmax(0,1fr)] items-center gap-[76px] px-[88px] py-[76px]">
       <div>
         <Kicker text={slide.kicker} />
-        <DisplayHeading className="mt-[34px] max-w-[740px] text-[96px] leading-[0.98]" text={slide.name} />
+        <DisplayHeading
+          className="mt-[34px] max-w-[740px] text-[96px] leading-[0.98]"
+          text={slide.name}
+        />
         <div className="reveal mt-11 grid max-w-[680px] gap-[22px]">
           {slide.roles.map((role) => (
-            <span className="role-chip block px-7 py-6 text-[34px] leading-[1.2] text-[var(--soft)]" key={role}>
+            <span
+              className="role-chip block px-7 py-6 text-[34px] leading-[1.2] text-[var(--soft)]"
+              key={role}
+            >
               {role}
             </span>
           ))}
@@ -389,7 +455,13 @@ function BioSlide({ slide, index }: { slide: Extract<Slide, { type: "bio" }>; in
   );
 }
 
-function ProblemSlide({ slide, index }: { slide: Extract<Slide, { type: "problem" }>; index: number }) {
+function ProblemSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "problem" }>;
+  index: number;
+}) {
   return (
     <section className="slide px-[88px] py-[64px]">
       <div className="reveal grid h-[900px] grid-cols-[1.16fr_0.58fr_0.96fr] items-stretch gap-6">
@@ -397,7 +469,9 @@ function ProblemSlide({ slide, index }: { slide: Extract<Slide, { type: "problem
           <img
             alt="Remote development problem image"
             className={`h-full w-full border border-[var(--card-border)] [box-shadow:var(--img-shadow)] ${
-              i === 1 ? "bg-[var(--img-bg-strong)] object-contain p-[18px]" : "bg-[var(--img-bg)] object-cover"
+              i === 1
+                ? "bg-[var(--img-bg-strong)] object-contain p-[18px]"
+                : "bg-[var(--img-bg)] object-cover"
             }`}
             key={image}
             src={image}
@@ -417,7 +491,13 @@ function SectionTitle({ text }: { text: string }) {
   );
 }
 
-function DiagramSlide({ slide, index }: { slide: Extract<Slide, { type: "diagram" }>; index: number }) {
+function DiagramSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "diagram" }>;
+  index: number;
+}) {
   return (
     <section className="slide px-[88px] py-[76px]">
       <SectionTitle text={slide.title} />
@@ -484,24 +564,48 @@ function DiagramSlide({ slide, index }: { slide: Extract<Slide, { type: "diagram
             stroke-width="4"
           />
         </svg>
-        <IconTile alt="OpenAI" className="left-[214px] top-[318px] h-[144px] w-[144px]" dark src={setupOpenai} />
-        <IconTile alt="Codex" className="right-[204px] top-[358px] h-[144px] w-[144px]" src={setupCodex} />
+        <IconTile
+          alt="OpenAI"
+          className="left-[214px] top-[318px] h-[144px] w-[144px]"
+          dark
+          src={setupOpenai}
+        />
+        <IconTile
+          alt="Codex"
+          className="right-[204px] top-[358px] h-[144px] w-[144px]"
+          src={setupCodex}
+        />
       </div>
       <MetaRow index={index} />
     </section>
   );
 }
 
-function SimpleHeadingSlide({ slide, index }: { slide: Extract<Slide, { type: "simple_heading" }>; index: number }) {
+function SimpleHeadingSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "simple_heading" }>;
+  index: number;
+}) {
   return (
     <section className="slide grid place-items-center px-[88px] py-[76px] text-center">
-      <DisplayHeading className="max-w-[1320px] text-[132px] leading-[0.96]" text={slide.title} />
+      <DisplayHeading
+        className="max-w-[1320px] text-[132px] leading-[0.96]"
+        text={slide.title}
+      />
       <MetaRow index={index} />
     </section>
   );
 }
 
-function SetupSlide({ slide, index }: { slide: Extract<Slide, { type: "setup" }>; index: number }) {
+function SetupSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "setup" }>;
+  index: number;
+}) {
   return (
     <section className="slide px-[88px] py-[76px]">
       <SectionTitle text={slide.title} />
@@ -522,30 +626,80 @@ function SetupSlide({ slide, index }: { slide: Extract<Slide, { type: "setup" }>
         </div>
         <SetupArrow className="left-[510px] top-[402px] w-[194px]" />
         <SetupArrow className="left-[1082px] top-[402px] w-[218px]" />
-        <IconTile alt="OpenAI" className="left-[98px] top-[228px] h-[128px] w-[128px]" dark src={setupOpenai} />
-        <IconTile alt="Claude" className="left-[273px] top-[223px] h-[128px] w-[128px]" dark src={setupClaude} />
-        <IconTile alt="opencode" className="left-[98px] top-[466px] h-[128px] w-[128px]" src={setupOpencode} />
-        <IconTile alt="Cursor" className="left-[284px] top-[462px] h-[128px] w-[128px]" src={setupCursor} />
-        <IconTile alt="Tailscale" className="left-[846px] top-[374px] h-[128px] w-[128px]" dark src={setupTailscale} />
-        <IconTile alt="Codex" className="right-[286px] top-[254px] h-[128px] w-[128px]" src={setupCodex} />
-        <IconTile alt="T3" className="right-[98px] top-[276px] h-[128px] w-[128px]" dark src={setupT3} />
-        <IconTile alt="Kitty terminal" className="bottom-[179px] right-[209px] h-[128px] w-[128px]" dark src={setupKitty} />
+        <IconTile
+          alt="OpenAI"
+          className="left-[98px] top-[228px] h-[128px] w-[128px]"
+          dark
+          src={setupOpenai}
+        />
+        <IconTile
+          alt="Claude"
+          className="left-[273px] top-[223px] h-[128px] w-[128px]"
+          dark
+          src={setupClaude}
+        />
+        <IconTile
+          alt="opencode"
+          className="left-[98px] top-[466px] h-[128px] w-[128px]"
+          src={setupOpencode}
+        />
+        <IconTile
+          alt="Cursor"
+          className="left-[284px] top-[462px] h-[128px] w-[128px]"
+          src={setupCursor}
+        />
+        <IconTile
+          alt="Tailscale"
+          className="left-[846px] top-[374px] h-[128px] w-[128px]"
+          dark
+          src={setupTailscale}
+        />
+        <IconTile
+          alt="Codex"
+          className="right-[286px] top-[254px] h-[128px] w-[128px]"
+          src={setupCodex}
+        />
+        <IconTile
+          alt="T3"
+          className="right-[98px] top-[276px] h-[128px] w-[128px]"
+          dark
+          src={setupT3}
+        />
+        <IconTile
+          alt="Kitty terminal"
+          className="bottom-[179px] right-[209px] h-[128px] w-[128px]"
+          dark
+          src={setupKitty}
+        />
       </div>
       <MetaRow index={index} />
     </section>
   );
 }
 
-function ConnectSlide({ slide, index }: { slide: Extract<Slide, { type: "connect" }>; index: number }) {
+function ConnectSlide({
+  slide,
+  index,
+}: {
+  slide: Extract<Slide, { type: "connect" }>;
+  index: number;
+}) {
   return (
     <section className="slide grid grid-cols-[minmax(0,1fr)_520px] items-center gap-[120px] px-[88px] py-[76px]">
       <div>
         <Kicker text={slide.kicker} />
-        <DisplayHeading className="mt-[34px] max-w-[840px] text-[118px] leading-[0.94]" text={slide.title} />
+        <DisplayHeading
+          className="mt-[34px] max-w-[840px] text-[118px] leading-[0.94]"
+          text={slide.title}
+        />
       </div>
       <aside className="reveal grid justify-items-center gap-14">
         <div aria-label="QR code" className="qr-frame grid place-items-center">
-          <img alt="QR code" className="h-auto w-full object-contain" src={slide.qr} />
+          <img
+            alt="QR code"
+            className="h-auto w-full object-contain"
+            src={slide.qr}
+          />
         </div>
         <div className="font-[family-name:var(--font-display)] text-[30px] font-extrabold leading-none text-[var(--soft)]">
           {slide.link}
@@ -574,175 +728,238 @@ function SlideView({ slide, index }: { slide: Slide; index: number }) {
       return <ConnectSlide index={index} slide={slide} />;
   }
 }
-
-function getSlideIndexFromHash(): number | null {
-  const match = window.location.hash.match(/slide-(\d+)/);
-  if (!match) return null;
-  return Number(match[1]) - 1;
-}
-
 function clampIndex(index: number) {
   return Math.max(0, Math.min(index, slides.length - 1));
 }
 
 type Theme = "light" | "dark";
-const THEME_KEY = "deck-theme";
+type DeckRow = { id: string; activeSlide?: string; theme?: string };
+type NoteRow = { id: string; slideIndex?: string; text?: string };
 
-function initialTheme(): Theme {
-  const saved = localStorage.getItem(THEME_KEY);
-  if (saved === "light" || saved === "dark") return saved;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+function useDeck() {
+  const rows = useQuery<DeckRow[]>("deck");
+  const row = Array.isArray(rows) ? rows[0] : undefined;
+  const parsed = Number(row?.activeSlide ?? 0);
+  return {
+    activeSlide: clampIndex(Number.isFinite(parsed) ? parsed : 0),
+    theme: (row?.theme === "dark" ? "dark" : "light") as Theme
+  };
 }
 
-export function App() {
-  const [current, setCurrent] = useState(() => clampIndex(getSlideIndexFromHash() ?? 0));
-  const [theme, setTheme] = useState<Theme>(initialTheme);
-  const stageRef = useRef<HTMLElement>(null);
-  const touchStartX = useRef(0);
-  const wheelLock = useRef(false);
-
-  const show = (index: number) => setCurrent(clampIndex(index));
-  const next = () => setCurrent((i) => clampIndex(i + 1));
-  const prev = () => setCurrent((i) => clampIndex(i - 1));
-  const toggleTheme = () => setTheme((t) => (t === "dark" ? "light" : "dark"));
+// Renders the full 1920x1080 deck scaled to fit its container.
+function ScaledDeck({ current }: { current: number }) {
+  const outerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    document.title = `Use Codex on Remote Development - ${EVENT_LABEL}`;
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(THEME_KEY, theme);
-  }, [theme]);
-
-  useEffect(() => {
-    window.location.hash = `slide-${current + 1}`;
-  }, [current]);
-
-  useEffect(() => {
+    const outer = outerRef.current;
     const stage = stageRef.current;
-    if (!stage) return;
+    if (!outer || !stage) return;
     const scale = () => {
-      const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-      const x = (window.innerWidth - 1920 * factor) / 2;
-      const y = (window.innerHeight - 1080 * factor) / 2;
+      const factor = Math.min(outer.clientWidth / 1920, outer.clientHeight / 1080);
+      const x = (outer.clientWidth - 1920 * factor) / 2;
+      const y = (outer.clientHeight - 1080 * factor) / 2;
       stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
     };
     scale();
-    window.addEventListener("resize", scale);
-    return () => window.removeEventListener("resize", scale);
+    const observer = new ResizeObserver(scale);
+    observer.observe(outer);
+    return () => observer.disconnect();
   }, []);
 
+  return (
+    <div className="relative h-full w-full overflow-hidden" ref={outerRef}>
+      <div
+        className="deck-stage absolute left-0 top-0 h-[1080px] w-[1920px] origin-top-left overflow-hidden bg-[var(--slide-bg)]"
+        ref={stageRef}
+      >
+        {slides.map((slide, index) => (
+          <div className={`contents ${index === current ? "slide-on" : ""}`} key={index}>
+            <SlideView index={index} slide={slide} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Audience view: follows the presenter's slide and theme, no controls.
+function AudienceView() {
+  const { activeSlide, theme } = useDeck();
+
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (["ArrowRight", " ", "PageDown", "Enter"].includes(event.key)) {
-        event.preventDefault();
-        next();
-      }
-      if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
-        event.preventDefault();
-        prev();
-      }
-      if (event.key === "Home") show(0);
-      if (event.key === "End") show(slides.length - 1);
-      if (event.key === "t" || event.key === "T") {
-        if ((event.target as HTMLElement | null)?.isContentEditable) return;
-        toggleTheme();
-      }
-    };
-
-    const onTouchStart = (event: TouchEvent) => {
-      touchStartX.current = event.changedTouches[0].screenX;
-    };
-
-    const onTouchEnd = (event: TouchEvent) => {
-      const deltaX = event.changedTouches[0].screenX - touchStartX.current;
-      if (Math.abs(deltaX) < 52) return;
-      if (deltaX < 0) next();
-      else prev();
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (wheelLock.current || Math.abs(event.deltaY) < 20) return;
-      wheelLock.current = true;
-      if (event.deltaY > 0) next();
-      else prev();
-      window.setTimeout(() => {
-        wheelLock.current = false;
-      }, 450);
-    };
-
-    const onHashChange = () => {
-      const index = getSlideIndexFromHash();
-      if (index !== null) show(index);
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("hashchange", onHashChange);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("hashchange", onHashChange);
-    };
+    document.title = `Use Codex on Remote Development - ${EVENT_LABEL}`;
   }, []);
 
   return (
     <div className="deck-root" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
       <style>{deckCss}</style>
       <div className="deck-viewport fixed inset-0 overflow-hidden bg-[var(--stage-bg)]">
-        <main
-          aria-live="polite"
-          className="deck-stage absolute left-0 top-0 h-[1080px] w-[1920px] origin-top-left overflow-hidden bg-[var(--slide-bg)]"
-          ref={stageRef}
-        >
-          {slides.map((slide, index) => (
-            <div className={`contents ${index === current ? "slide-on" : ""}`} key={index}>
-              <SlideView index={index} slide={slide} />
-            </div>
-          ))}
+        <main aria-live="polite" className="h-full w-full">
+          <ScaledDeck current={activeSlide} />
         </main>
       </div>
+    </div>
+  );
+}
 
-      <div
-        aria-label="Slide controls"
-        className="deck-controls fixed bottom-[22px] left-1/2 z-[1000] flex -translate-x-1/2 items-center gap-3.5 rounded-full border border-[var(--ctrl-border)] bg-[var(--ctrl-bg)] px-3.5 py-2.5 font-[family-name:var(--font-mono)] text-[14px] text-[var(--muted)] opacity-[0.22] backdrop-blur-[14px] transition-opacity duration-200 hover:opacity-[0.96]"
-      >
-        <button
-          className="h-[34px] w-[34px] cursor-pointer rounded-full border border-[var(--ctrl-btn-border)] bg-[var(--ctrl-btn-bg)] font-[family-name:var(--font-mono)] text-[var(--ink)]"
-          onClick={prev}
-          title="Previous slide"
-          type="button"
-        >
-          &#8249;
-        </button>
-        <span>{current + 1} / {slides.length}</span>
-        <div aria-hidden="true" className="h-1 w-[180px] overflow-hidden rounded-full bg-white/[0.12]">
-          <div
-            className="h-full bg-[var(--glow)] transition-[width] duration-300"
-            style={{ width: `${((current + 1) / slides.length) * 100}%` }}
-          />
+const presenterBtn =
+  "cursor-pointer rounded-lg border border-white/15 bg-white/[0.07] px-4 py-2 font-mono text-[13px] text-slate-100 transition-colors hover:bg-white/[0.14] disabled:cursor-default disabled:opacity-35";
+
+const slideLabel = (slide: Slide) => {
+  if ("title" in slide) return slide.title;
+  if ("name" in slide) return slide.name;
+  return slide.type;
+};
+
+// Presenter view: controls the audience slide, shows next slide + private notes.
+function PresenterView() {
+  const { activeSlide, theme } = useDeck();
+  const notes = useQuery<NoteRow[]>("notes");
+  const setSlide = useMutation<[number]>("setSlide");
+  const setTheme = useMutation<[string]>("setTheme");
+  const saveNote = useMutation<[number, string]>("saveNote");
+
+  const [draft, setDraft] = useState("");
+  const dirtyRef = useRef(false);
+  const saveTimer = useRef<number>();
+  const activeRef = useRef(activeSlide);
+  activeRef.current = activeSlide;
+
+  const noteFor = (index: number) =>
+    (Array.isArray(notes) ? notes : []).find((n) => n.slideIndex === String(index))?.text ?? "";
+
+  useEffect(() => {
+    document.title = `Presenter - ${EVENT_LABEL}`;
+  }, []);
+
+  // Load the saved note when the slide changes; let live updates through
+  // unless there are unsaved local edits.
+  useEffect(() => {
+    dirtyRef.current = false;
+    setDraft(noteFor(activeSlide));
+  }, [activeSlide]);
+
+  useEffect(() => {
+    if (!dirtyRef.current) setDraft(noteFor(activeSlide));
+  }, [notes]);
+
+  const onNoteInput = (event: Event) => {
+    const value = (event.currentTarget as HTMLTextAreaElement).value;
+    const index = activeSlide;
+    setDraft(value);
+    dirtyRef.current = true;
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveNote(index, value);
+      dirtyRef.current = false;
+    }, 400);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
+      if (["ArrowRight", " ", "PageDown", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        setSlide(clampIndex(activeRef.current + 1));
+      }
+      if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
+        event.preventDefault();
+        setSlide(clampIndex(activeRef.current - 1));
+      }
+      if (event.key === "Home") setSlide(0);
+      if (event.key === "End") setSlide(slides.length - 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const hasNext = activeSlide < slides.length - 1;
+
+  return (
+    <div className="fixed inset-0 flex flex-col gap-4 overflow-hidden bg-[#0a0d16] p-4 font-sans text-slate-100">
+      <style>{deckCss}</style>
+
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <span className="font-mono text-[13px] uppercase tracking-wider text-slate-400">Presenter</span>
+          <span className="font-mono text-[13px] text-slate-200">
+            Slide {activeSlide + 1} / {slides.length}
+          </span>
+          <select
+            className="max-w-[260px] cursor-pointer rounded-lg border border-white/15 bg-white/[0.07] px-3 py-2 font-mono text-[13px] text-slate-100 outline-none transition-colors hover:bg-white/[0.14] focus:border-white/25"
+            onChange={(event) => setSlide(Number((event.currentTarget as HTMLSelectElement).value))}
+            value={activeSlide}
+          >
+            {slides.map((slide, index) => (
+              <option className="bg-[#0a0d16]" key={index} value={index}>
+                {index + 1}. {slideLabel(slide)}
+              </option>
+            ))}
+          </select>
         </div>
-        <button
-          className="h-[34px] w-[34px] cursor-pointer rounded-full border border-[var(--ctrl-btn-border)] bg-[var(--ctrl-btn-bg)] font-[family-name:var(--font-mono)] text-[var(--ink)]"
-          onClick={toggleTheme}
-          title="Toggle theme (T)"
-          type="button"
-        >
-          &#9680;
-        </button>
-        <button
-          className="h-[34px] w-[34px] cursor-pointer rounded-full border border-[var(--ctrl-btn-border)] bg-[var(--ctrl-btn-bg)] font-[family-name:var(--font-mono)] text-[var(--ink)]"
-          onClick={next}
-          title="Next slide"
-          type="button"
-        >
-          &#8250;
-        </button>
+        <div className="flex items-center gap-2">
+          <button className={presenterBtn} disabled={activeSlide === 0} onClick={() => setSlide(activeSlide - 1)} type="button">
+            &#8249; Prev
+          </button>
+          <button className={presenterBtn} disabled={!hasNext} onClick={() => setSlide(activeSlide + 1)} type="button">
+            Next &#8250;
+          </button>
+          <button className={presenterBtn} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} type="button">
+            Theme: {theme}
+          </button>
+          <a className={presenterBtn} href="/" rel="noreferrer" target="_blank">
+            Audience view
+          </a>
+        </div>
+      </header>
+
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
+        <div className="deck-root min-h-0 overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
+          <ScaledDeck current={activeSlide} />
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-4">
+          <div className="flex min-h-0 flex-col gap-2">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
+              {hasNext ? `Next: slide ${activeSlide + 2}` : "End of deck"}
+            </span>
+            <div className="deck-root aspect-video overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
+              {hasNext ? (
+                <ScaledDeck current={activeSlide + 1} />
+              ) : (
+                <div className="grid h-full w-full place-items-center bg-black/40 font-mono text-[13px] text-slate-500">
+                  Last slide
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
+              Notes (only you can see this)
+            </span>
+            <textarea
+              className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.05] p-4 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-600 focus:border-white/25"
+              onInput={onNoteInput}
+              placeholder="Write speaker notes for this slide..."
+              value={draft}
+            />
+          </div>
+        </div>
       </div>
     </div>
+  );
+}
+
+export function App() {
+  return (
+    <Router>
+      <Routes>
+        <Route element={<PresenterView />} path="/presenter" />
+        <Route element={<AudienceView />} path="/" />
+      </Routes>
+    </Router>
   );
 }
