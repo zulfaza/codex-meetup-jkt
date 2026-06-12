@@ -735,6 +735,8 @@ function clampIndex(index: number) {
 type Theme = "light" | "dark";
 type DeckRow = { id: string; activeSlide?: string; theme?: string };
 type NoteRow = { id: string; slideIndex?: string; text?: string };
+type PointerRow = { id: string; x?: string; y?: string; on?: string };
+type PointerState = { x: number; y: number; on: boolean };
 
 function useDeck() {
   const rows = useQuery<DeckRow[]>("deck");
@@ -746,8 +748,30 @@ function useDeck() {
   };
 }
 
-// Renders the full 1920x1080 deck scaled to fit its container.
-function ScaledDeck({ current }: { current: number }) {
+function usePointer(): PointerState {
+  const rows = useQuery<PointerRow[]>("pointer");
+  const row = Array.isArray(rows) ? rows[0] : undefined;
+  const x = Number(row?.x ?? 0);
+  const y = Number(row?.y ?? 0);
+  return {
+    x: Number.isFinite(x) ? x : 0,
+    y: Number.isFinite(y) ? y : 0,
+    on: row?.on === "true"
+  };
+}
+
+// Renders the full 1920x1080 deck scaled to fit its container. Optionally
+// shows a laser pointer dot (stage coords) and reports normalized cursor
+// position over the stage via onPointer.
+function ScaledDeck({
+  current,
+  pointer,
+  onPointer
+}: {
+  current: number;
+  pointer?: PointerState;
+  onPointer?: (x: number, y: number, on: boolean) => void;
+}) {
   const outerRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -767,8 +791,23 @@ function ScaledDeck({ current }: { current: number }) {
     return () => observer.disconnect();
   }, []);
 
+  const trackPointer = (event: MouseEvent) => {
+    const stage = stageRef.current;
+    if (!stage || !onPointer) return;
+    const rect = stage.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    onPointer(Math.max(0, Math.min(1, x)), Math.max(0, Math.min(1, y)), true);
+  };
+
   return (
-    <div className="relative h-full w-full overflow-hidden" ref={outerRef}>
+    <div
+      className="relative h-full w-full overflow-hidden"
+      onMouseLeave={onPointer ? () => onPointer(0, 0, false) : undefined}
+      onMouseMove={onPointer ? trackPointer : undefined}
+      ref={outerRef}
+    >
       <div
         className="deck-stage absolute left-0 top-0 h-[1080px] w-[1920px] origin-top-left overflow-hidden bg-[var(--slide-bg)]"
         ref={stageRef}
@@ -778,6 +817,13 @@ function ScaledDeck({ current }: { current: number }) {
             <SlideView index={index} slide={slide} />
           </div>
         ))}
+        {pointer?.on && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 h-[28px] w-[28px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ff2d2d] shadow-[0_0_24px_8px_rgba(255,45,45,0.55)] transition-[left,top] duration-75 ease-linear"
+            style={{ left: `${pointer.x * 1920}px`, top: `${pointer.y * 1080}px` }}
+          />
+        )}
       </div>
     </div>
   );
@@ -786,6 +832,7 @@ function ScaledDeck({ current }: { current: number }) {
 // Audience view: follows the presenter's slide and theme, no controls.
 function AudienceView() {
   const { activeSlide, theme } = useDeck();
+  const pointer = usePointer();
 
   useEffect(() => {
     document.title = `Use Codex on Remote Development - ${EVENT_LABEL}`;
@@ -796,7 +843,7 @@ function AudienceView() {
       <style>{deckCss}</style>
       <div className="deck-viewport fixed inset-0 overflow-hidden bg-[var(--stage-bg)]">
         <main aria-live="polite" className="h-full w-full">
-          <ScaledDeck current={activeSlide} />
+          <ScaledDeck current={activeSlide} pointer={pointer} />
         </main>
       </div>
     </div>
@@ -893,6 +940,31 @@ function PresenterView() {
   const setSlide = useMutation<[number]>("setSlide");
   const setTheme = useMutation<[string]>("setTheme");
   const saveNote = useMutation<[number, string]>("saveNote");
+  const setPointer = useMutation<[number, number, boolean]>("setPointer");
+
+  // Throttle pointer mutations to ~20/s, with a trailing send so the dot
+  // always lands on the final position (and off state is never dropped).
+  const [pointerMode, setPointerMode] = useState(false);
+  const [localPointer, setLocalPointer] = useState<PointerState>({ x: 0, y: 0, on: false });
+  const pointerSendAt = useRef(0);
+  const pointerTrailing = useRef<number>();
+  const sendPointer = (x: number, y: number, on: boolean) => {
+    setLocalPointer({ x, y, on });
+    const send = () => {
+      pointerSendAt.current = Date.now();
+      setPointer(x, y, on);
+    };
+    window.clearTimeout(pointerTrailing.current);
+    const wait = pointerSendAt.current + 50 - Date.now();
+    if (wait <= 0) send();
+    else pointerTrailing.current = window.setTimeout(send, wait);
+  };
+  const togglePointerMode = () => {
+    setPointerMode((value) => {
+      if (value) sendPointer(0, 0, false);
+      return !value;
+    });
+  };
 
   const [draft, setDraft] = useState("");
   const dirtyRef = useRef(false);
@@ -970,6 +1042,9 @@ function PresenterView() {
           <button className={presenterBtn} disabled={!hasNext} onClick={() => setSlide(activeSlide + 1)} type="button">
             Next &#8250;
           </button>
+          <button className={presenterBtn} onClick={togglePointerMode} type="button">
+            Pointer: {pointerMode ? "on" : "off"}
+          </button>
           <button className={presenterBtn} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} type="button">
             Theme: {theme}
           </button>
@@ -981,7 +1056,7 @@ function PresenterView() {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
         <div className="deck-root min-h-0 overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
-          <ScaledDeck current={activeSlide} />
+          <ScaledDeck current={activeSlide} onPointer={pointerMode ? sendPointer : undefined} pointer={localPointer} />
         </div>
 
         <div className="flex min-h-0 flex-col gap-4">
