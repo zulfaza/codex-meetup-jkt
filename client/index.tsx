@@ -18,6 +18,7 @@ import {
   setupT3,
   setupTailscale,
 } from "./assets";
+import { config } from "../shared/config";
 
 const EVENT_LABEL = "Codex Meetup JKT - Jun 2026";
 
@@ -829,29 +830,351 @@ function ScaledDeck({
   );
 }
 
-// Audience view: follows the presenter's slide and theme, no controls.
-function AudienceView() {
-  const { activeSlide, theme } = useDeck();
-  const pointer = usePointer();
+const controlBtn =
+  "cursor-pointer rounded-lg border border-white/15 bg-white/[0.07] px-4 py-2 font-mono text-[13px] text-slate-100 transition-colors hover:bg-white/[0.14] disabled:cursor-default disabled:opacity-35";
 
+function DeckControls({
+  current,
+  theme,
+  onPrev,
+  onNext,
+  onTheme,
+}: {
+  current: number;
+  theme: Theme;
+  onPrev: () => void;
+  onNext: () => void;
+  onTheme: () => void;
+}) {
+  return (
+    <div className="deck-controls pointer-events-auto flex items-center gap-2 rounded-lg border border-white/15 bg-[#0a0d16]/90 p-2 text-slate-100 shadow-lg shadow-black/30">
+      <button className={controlBtn} disabled={current === 0} onClick={onPrev} type="button">
+        &#8249; Prev
+      </button>
+      <span className="px-2 font-mono text-[13px] text-slate-200">
+        {current + 1} / {slides.length}
+      </span>
+      <button className={controlBtn} disabled={current >= slides.length - 1} onClick={onNext} type="button">
+        Next &#8250;
+      </button>
+      <button className={controlBtn} onClick={onTheme} type="button">
+        Theme: {theme}
+      </button>
+    </div>
+  );
+}
+
+function AudienceView() {
+  if (!config.syncPresenterAndViewer) return <LocalAudienceView />;
+  return <SyncedAudienceView />;
+}
+
+function SyncedAudienceView() {
+  const deck = useDeck();
+  const pointer = usePointer();
+  const setSlide = useMutation<[number]>("setSlide");
+  const setTheme = useMutation<[string]>("setTheme");
+  const updateSlide = (index: number) => {
+    setSlide(clampIndex(index));
+  };
+  const updateTheme = (next: Theme) => {
+    setTheme(next);
+  };
+
+  return (
+    <AudienceDeck
+      current={deck.activeSlide}
+      onNext={() => updateSlide(deck.activeSlide + 1)}
+      onPrev={() => updateSlide(deck.activeSlide - 1)}
+      onTheme={() => updateTheme(deck.theme === "dark" ? "light" : "dark")}
+      pointer={pointer}
+      theme={deck.theme}
+    />
+  );
+}
+
+function LocalAudienceView() {
+  const [current, setCurrent] = useState(0);
+  const [theme, setTheme] = useState<Theme>("light");
+  const updateSlide = (index: number) => setCurrent(clampIndex(index));
+
+  return (
+    <AudienceDeck
+      current={current}
+      onNext={() => updateSlide(current + 1)}
+      onPrev={() => updateSlide(current - 1)}
+      onTheme={() => setTheme(theme === "dark" ? "light" : "dark")}
+      theme={theme}
+    />
+  );
+}
+
+function AudienceDeck({
+  current,
+  theme,
+  pointer,
+  onPrev,
+  onNext,
+  onTheme,
+}: {
+  current: number;
+  theme: Theme;
+  pointer?: PointerState;
+  onPrev: () => void;
+  onNext: () => void;
+  onTheme: () => void;
+}) {
   useEffect(() => {
     document.title = `Use Codex on Remote Development - ${EVENT_LABEL}`;
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
+      if (["ArrowRight", " ", "PageDown", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        onNext();
+      }
+      if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
+        event.preventDefault();
+        onPrev();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onNext, onPrev]);
 
   return (
     <div className="deck-root" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
       <style>{deckCss}</style>
       <div className="deck-viewport fixed inset-0 overflow-hidden bg-[var(--stage-bg)]">
         <main aria-live="polite" className="h-full w-full">
-          <ScaledDeck current={activeSlide} pointer={pointer} />
+          <ScaledDeck current={current} pointer={pointer} />
         </main>
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
+          <DeckControls current={current} onNext={onNext} onPrev={onPrev} onTheme={onTheme} theme={theme} />
+        </div>
       </div>
     </div>
   );
 }
 
-const presenterBtn =
-  "cursor-pointer rounded-lg border border-white/15 bg-white/[0.07] px-4 py-2 font-mono text-[13px] text-slate-100 transition-colors hover:bg-white/[0.14] disabled:cursor-default disabled:opacity-35";
+type PresenterScreenProps = {
+  activeSlide: number;
+  theme: Theme;
+  notes: NoteRow[];
+  notesDisabled: boolean;
+  setSlide: (index: number) => void;
+  setTheme: (theme: Theme) => void;
+  saveNote: (slideIndex: number, noteText: string) => void;
+  setPointer: (x: number, y: number, on: boolean) => void;
+};
+
+function PresenterView() {
+  if (!config.syncPresenterAndViewer) return <LocalPresenterView />;
+  return <SyncedPresenterView />;
+}
+
+function SyncedPresenterView() {
+  const deck = useDeck();
+  const notes = useQuery<NoteRow[]>("notes");
+  const setSlide = useMutation<[number]>("setSlide");
+  const setTheme = useMutation<[string]>("setTheme");
+  const saveNote = useMutation<[number, string]>("saveNote");
+  const setPointer = useMutation<[number, number, boolean]>("setPointer");
+
+  return (
+    <PresenterScreen
+      activeSlide={deck.activeSlide}
+      notes={Array.isArray(notes) ? notes : []}
+      notesDisabled={false}
+      saveNote={saveNote}
+      setPointer={setPointer}
+      setSlide={(index) => setSlide(clampIndex(index))}
+      setTheme={setTheme}
+      theme={deck.theme}
+    />
+  );
+}
+
+function LocalPresenterView() {
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [theme, setTheme] = useState<Theme>("light");
+
+  return (
+    <PresenterScreen
+      activeSlide={activeSlide}
+      notes={[]}
+      notesDisabled
+      saveNote={() => undefined}
+      setPointer={() => undefined}
+      setSlide={(index) => setActiveSlide(clampIndex(index))}
+      setTheme={setTheme}
+      theme={theme}
+    />
+  );
+}
+
+function PresenterScreen({
+  activeSlide,
+  theme,
+  notes,
+  notesDisabled,
+  setSlide,
+  setTheme,
+  saveNote,
+  setPointer,
+}: PresenterScreenProps) {
+  const [pointerMode, setPointerMode] = useState(false);
+  const [localPointer, setLocalPointer] = useState<PointerState>({ x: 0, y: 0, on: false });
+  const pointerSendAt = useRef(0);
+  const pointerTrailing = useRef<number>();
+  const sendPointer = (x: number, y: number, on: boolean) => {
+    setLocalPointer({ x, y, on });
+    const send = () => {
+      pointerSendAt.current = Date.now();
+      setPointer(x, y, on);
+    };
+    window.clearTimeout(pointerTrailing.current);
+    const wait = pointerSendAt.current + 50 - Date.now();
+    if (wait <= 0) send();
+    else pointerTrailing.current = window.setTimeout(send, wait);
+  };
+  const togglePointerMode = () => {
+    setPointerMode((value) => {
+      if (value) sendPointer(0, 0, false);
+      return !value;
+    });
+  };
+
+  const [draft, setDraft] = useState("");
+  const dirtyRef = useRef(false);
+  const saveTimer = useRef<number>();
+  const activeRef = useRef(activeSlide);
+  activeRef.current = activeSlide;
+
+  const noteFor = (index: number) =>
+    notes.find((n) => n.slideIndex === String(index))?.text ?? "";
+
+  useEffect(() => {
+    document.title = `Presenter - ${EVENT_LABEL}`;
+  }, []);
+
+  useEffect(() => {
+    dirtyRef.current = false;
+    setDraft(noteFor(activeSlide));
+  }, [activeSlide]);
+
+  useEffect(() => {
+    if (!dirtyRef.current) setDraft(noteFor(activeSlide));
+  }, [notes]);
+
+  const onNoteInput = (event: Event) => {
+    if (notesDisabled) return;
+    const value = (event.currentTarget as HTMLTextAreaElement).value;
+    const index = activeSlide;
+    setDraft(value);
+    dirtyRef.current = true;
+    window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => {
+      saveNote(index, value);
+      dirtyRef.current = false;
+    }, 400);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
+      if (["ArrowRight", " ", "PageDown", "Enter"].includes(event.key)) {
+        event.preventDefault();
+        setSlide(activeRef.current + 1);
+      }
+      if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
+        event.preventDefault();
+        setSlide(activeRef.current - 1);
+      }
+      if (event.key === "Home") setSlide(0);
+      if (event.key === "End") setSlide(slides.length - 1);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const hasNext = activeSlide < slides.length - 1;
+
+  return (
+    <div className="fixed inset-0 flex flex-col gap-4 overflow-hidden bg-[#0a0d16] p-4 font-sans text-slate-100">
+      <style>{deckCss}</style>
+
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <span className="font-mono text-[13px] uppercase tracking-wider text-slate-400">Presenter</span>
+          <span className="font-mono text-[13px] text-slate-200">
+            Slide {activeSlide + 1} / {slides.length}
+          </span>
+          <SlideJumpDropdown activeSlide={activeSlide} onPick={setSlide} theme={theme} />
+        </div>
+        <div className="flex items-center gap-2">
+          <button className={presenterBtn} disabled={activeSlide === 0} onClick={() => setSlide(activeSlide - 1)} type="button">
+            &#8249; Prev
+          </button>
+          <button className={presenterBtn} disabled={!hasNext} onClick={() => setSlide(activeSlide + 1)} type="button">
+            Next &#8250;
+          </button>
+          <button className={presenterBtn} onClick={togglePointerMode} type="button">
+            Pointer: {pointerMode ? "on" : "off"}
+          </button>
+          <button className={presenterBtn} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} type="button">
+            Theme: {theme}
+          </button>
+          <a className={presenterBtn} href="/" rel="noreferrer" target="_blank">
+            Audience view
+          </a>
+        </div>
+      </header>
+
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
+        <div className="deck-root min-h-0 overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
+          <ScaledDeck current={activeSlide} onPointer={pointerMode ? sendPointer : undefined} pointer={localPointer} />
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-4">
+          <div className="flex min-h-0 flex-col gap-2">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
+              {hasNext ? `Next: slide ${activeSlide + 2}` : "End of deck"}
+            </span>
+            <div className="deck-root aspect-video overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
+              {hasNext ? (
+                <ScaledDeck current={activeSlide + 1} />
+              ) : (
+                <div className="grid h-full w-full place-items-center bg-black/40 font-mono text-[13px] text-slate-500">
+                  Last slide
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
+              Notes (only you can see this)
+            </span>
+            <textarea
+              className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.05] p-4 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-600 focus:border-white/25 disabled:cursor-default disabled:opacity-55"
+              disabled={notesDisabled}
+              onInput={onNoteInput}
+              placeholder={notesDisabled ? "Notes disabled while sync is off" : "Write speaker notes for this slide..."}
+              value={draft}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const presenterBtn = controlBtn;
 
 const slideLabel = (slide: Slide) => {
   if ("title" in slide) return slide.title;
@@ -929,165 +1252,6 @@ function SlideJumpDropdown({ activeSlide, theme, onPick }: { activeSlide: number
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-// Presenter view: controls the audience slide, shows next slide + private notes.
-function PresenterView() {
-  const { activeSlide, theme } = useDeck();
-  const notes = useQuery<NoteRow[]>("notes");
-  const setSlide = useMutation<[number]>("setSlide");
-  const setTheme = useMutation<[string]>("setTheme");
-  const saveNote = useMutation<[number, string]>("saveNote");
-  const setPointer = useMutation<[number, number, boolean]>("setPointer");
-
-  // Throttle pointer mutations to ~20/s, with a trailing send so the dot
-  // always lands on the final position (and off state is never dropped).
-  const [pointerMode, setPointerMode] = useState(false);
-  const [localPointer, setLocalPointer] = useState<PointerState>({ x: 0, y: 0, on: false });
-  const pointerSendAt = useRef(0);
-  const pointerTrailing = useRef<number>();
-  const sendPointer = (x: number, y: number, on: boolean) => {
-    setLocalPointer({ x, y, on });
-    const send = () => {
-      pointerSendAt.current = Date.now();
-      setPointer(x, y, on);
-    };
-    window.clearTimeout(pointerTrailing.current);
-    const wait = pointerSendAt.current + 50 - Date.now();
-    if (wait <= 0) send();
-    else pointerTrailing.current = window.setTimeout(send, wait);
-  };
-  const togglePointerMode = () => {
-    setPointerMode((value) => {
-      if (value) sendPointer(0, 0, false);
-      return !value;
-    });
-  };
-
-  const [draft, setDraft] = useState("");
-  const dirtyRef = useRef(false);
-  const saveTimer = useRef<number>();
-  const activeRef = useRef(activeSlide);
-  activeRef.current = activeSlide;
-
-  const noteFor = (index: number) =>
-    (Array.isArray(notes) ? notes : []).find((n) => n.slideIndex === String(index))?.text ?? "";
-
-  useEffect(() => {
-    document.title = `Presenter - ${EVENT_LABEL}`;
-  }, []);
-
-  // Load the saved note when the slide changes; let live updates through
-  // unless there are unsaved local edits.
-  useEffect(() => {
-    dirtyRef.current = false;
-    setDraft(noteFor(activeSlide));
-  }, [activeSlide]);
-
-  useEffect(() => {
-    if (!dirtyRef.current) setDraft(noteFor(activeSlide));
-  }, [notes]);
-
-  const onNoteInput = (event: Event) => {
-    const value = (event.currentTarget as HTMLTextAreaElement).value;
-    const index = activeSlide;
-    setDraft(value);
-    dirtyRef.current = true;
-    window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => {
-      saveNote(index, value);
-      dirtyRef.current = false;
-    }, 400);
-  };
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "TEXTAREA" || target.tagName === "INPUT" || target.isContentEditable)) return;
-      if (["ArrowRight", " ", "PageDown", "Enter"].includes(event.key)) {
-        event.preventDefault();
-        setSlide(clampIndex(activeRef.current + 1));
-      }
-      if (["ArrowLeft", "PageUp", "Backspace"].includes(event.key)) {
-        event.preventDefault();
-        setSlide(clampIndex(activeRef.current - 1));
-      }
-      if (event.key === "Home") setSlide(0);
-      if (event.key === "End") setSlide(slides.length - 1);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const hasNext = activeSlide < slides.length - 1;
-
-  return (
-    <div className="fixed inset-0 flex flex-col gap-4 overflow-hidden bg-[#0a0d16] p-4 font-sans text-slate-100">
-      <style>{deckCss}</style>
-
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <span className="font-mono text-[13px] uppercase tracking-wider text-slate-400">Presenter</span>
-          <span className="font-mono text-[13px] text-slate-200">
-            Slide {activeSlide + 1} / {slides.length}
-          </span>
-          <SlideJumpDropdown activeSlide={activeSlide} onPick={(index) => setSlide(index)} theme={theme} />
-        </div>
-        <div className="flex items-center gap-2">
-          <button className={presenterBtn} disabled={activeSlide === 0} onClick={() => setSlide(activeSlide - 1)} type="button">
-            &#8249; Prev
-          </button>
-          <button className={presenterBtn} disabled={!hasNext} onClick={() => setSlide(activeSlide + 1)} type="button">
-            Next &#8250;
-          </button>
-          <button className={presenterBtn} onClick={togglePointerMode} type="button">
-            Pointer: {pointerMode ? "on" : "off"}
-          </button>
-          <button className={presenterBtn} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} type="button">
-            Theme: {theme}
-          </button>
-          <a className={presenterBtn} href="/" rel="noreferrer" target="_blank">
-            Audience view
-          </a>
-        </div>
-      </header>
-
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4">
-        <div className="deck-root min-h-0 overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
-          <ScaledDeck current={activeSlide} onPointer={pointerMode ? sendPointer : undefined} pointer={localPointer} />
-        </div>
-
-        <div className="flex min-h-0 flex-col gap-4">
-          <div className="flex min-h-0 flex-col gap-2">
-            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
-              {hasNext ? `Next: slide ${activeSlide + 2}` : "End of deck"}
-            </span>
-            <div className="deck-root aspect-video overflow-hidden rounded-xl border border-white/10" data-theme={theme} style={`--codex-bg: url("${codexBg}")`}>
-              {hasNext ? (
-                <ScaledDeck current={activeSlide + 1} />
-              ) : (
-                <div className="grid h-full w-full place-items-center bg-black/40 font-mono text-[13px] text-slate-500">
-                  Last slide
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <span className="font-mono text-[12px] uppercase tracking-wider text-slate-400">
-              Notes (only you can see this)
-            </span>
-            <textarea
-              className="min-h-0 flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.05] p-4 text-[15px] leading-relaxed text-slate-100 outline-none placeholder:text-slate-600 focus:border-white/25"
-              onInput={onNoteInput}
-              placeholder="Write speaker notes for this slide..."
-              value={draft}
-            />
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
