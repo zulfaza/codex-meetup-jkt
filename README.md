@@ -4,6 +4,10 @@ Slide deck "Use Codex on Remote Development" (Codex Meetup JKT, Jun 2026) cloned
 
 Deck for [Codex Meetup Jakarta](https://x.com/F2aldi/status/2065988707044438113?s=20).
 
+App URL: https://codex-meetup-jkt.lakebed.app/
+
+Presenter URL: https://codex-meetup-jkt.lakebed.app/presenter
+
 Run:
 
 ```sh
